@@ -1822,7 +1822,24 @@ class Session(BaseSession):
             if isinstance(spectral_model, SpectralSynthesisModel):
                 assert len(spectral_model.elements) == 1, spectral_model.elements
                 wavelength = spectral_model.wavelength
-                species = spectral_model.species[0][0]
+                sp = spectral_model.species[0] if len(spectral_model.species) > 0 else []
+                if isinstance(sp, list):
+                    if len(sp) > 0:
+                        species = sp[0]
+                    else:
+                        inferred = spectral_model._verify_species(spectral_model.elements)[0]
+                        if len(inferred) > 0:
+                            species = inferred[0]
+                            logger.warning(
+                                "Synthesis model at {} ({}) has empty species; inferred {} from transitions".format(
+                                    wavelength, spectral_model.elements, species))
+                        else:
+                            logger.warning(
+                                "Skipping synthesis model at {} ({}) with empty species".format(
+                                    wavelength, spectral_model.elements))
+                            continue
+                else:
+                    species = sp
                 expot = spectral_model.expot
                 loggf = spectral_model.loggf
                 EW = np.nan
