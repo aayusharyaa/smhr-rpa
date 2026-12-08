@@ -1895,7 +1895,7 @@ class Session(BaseSession):
         tab["e_EW"].format = "6.2f"
         tab["logeps"].format = "6.3f"
         #tab["e_logeps"].format = "s"
-        tab.write(filepath, format="ascii.fixed_width_two_line")
+        tab.write(filepath, format="ascii.fixed_width_two_line", overwrite=True)
         return True
 
     def make_summary_plot(self, figure=None):
