@@ -788,6 +788,10 @@ class Session(BaseSession):
             The radial velocity correction (in km/s) to apply.
         """
 
+        # rv may arrive as a string from the GUI text box; store it numerically
+        # so downstream consumers (e.g. rv_measured) don't end up as strings.
+        rv = float(rv)
+
         self.metadata["rv"]["rv_applied"] = -float(rv)
         
         # -----------------------------------------------------------------
@@ -1799,7 +1803,7 @@ class Session(BaseSession):
         tab["stderr"].format = "5.2f"
         tab["[X/H]"].format = "5.2f"
         tab["[X/Fe]"].format = "5.2f"
-        tab.write(filepath, format="ascii.fixed_width_two_line")
+        tab.write(filepath, format="ascii.fixed_width_two_line", overwrite=True)
         return True #raise NotImplementedError
 
     def export_spectral_model_measurements(self, filepath):
@@ -1818,16 +1822,36 @@ class Session(BaseSession):
             if isinstance(spectral_model, SpectralSynthesisModel):
                 assert len(spectral_model.elements) == 1, spectral_model.elements
                 wavelength = spectral_model.wavelength
-                species = spectral_model.species[0][0]
+                sp = spectral_model.species[0] if len(spectral_model.species) > 0 else []
+                if isinstance(sp, list):
+                    if len(sp) > 0:
+                        species = sp[0]
+                    else:
+                        inferred = spectral_model._verify_species(spectral_model.elements)[0]
+                        if len(inferred) > 0:
+                            species = inferred[0]
+                            logger.warning(
+                                "Synthesis model at {} ({}) has empty species; inferred {} from transitions".format(
+                                    wavelength, spectral_model.elements, species))
+                        else:
+                            logger.warning(
+                                "Skipping synthesis model at {} ({}) with empty species".format(
+                                    wavelength, spectral_model.elements))
+                            continue
+                else:
+                    species = sp
                 expot = spectral_model.expot
                 loggf = spectral_model.loggf
                 EW = np.nan
                 e_EW = np.nan
-                logeps = spectral_model.abundances[0]
+                abundances = spectral_model.abundances
+                logeps = abundances[0] if (abundances is not None and len(abundances) > 0) else np.nan
+                if logeps is None: logeps = np.nan
+                err2sig = spectral_model.metadata.get("2_sigma_abundance_error", None)
                 if spectral_model.is_upper_limit:
                     logeps_err = "<"
-                elif "2_sigma_abundance_error" in spectral_model.metadata:
-                    logeps_err = f"{spectral_model.metadata['2_sigma_abundance_error']/2.0:6.3f}"
+                elif err2sig is not None:
+                    logeps_err = f"{err2sig/2.0:6.3f}"
                 else:
                     logeps_err = "nan"
                 #print("exporting synth",wavelength,species)
@@ -1843,7 +1867,10 @@ class Session(BaseSession):
                     # Erika added EW sigma to output
                     e_EW = max(1000.*np.abs(spectral_model.metadata["fitted_result"][2]["equivalent_width"][1:]))
                     logeps = spectral_model.abundances[0]
-                    logeps_err = f"{spectral_model.abundance_uncertainties or np.nan:6.3f}"
+                    if spectral_model.is_upper_limit:
+                        logeps_err = "<"
+                    else:
+                        logeps_err = f"{spectral_model.abundance_uncertainties or np.nan:6.3f}"
                 except Exception as e:
                     print(e)
                     EW = np.nan
@@ -1855,11 +1882,7 @@ class Session(BaseSession):
             else:
                 raise NotImplementedError
             # Erika added EW sigma to output
-            try:
-                linedata[i] = tuple([species, wavelength, expot, loggf, EW, e_EW, logeps, logeps_err])
-            except:
-                import pdb
-                pdb.set_trace()
+            linedata[i] = (species, wavelength, expot, loggf, EW, e_EW, logeps, logeps_err)
 
         # This was an extra check for bad lines/upper limits
         #ii_bad = np.logical_or(np.isnan(linedata[:,5]), np.isnan(linedata[:,4]))
@@ -1891,7 +1914,7 @@ class Session(BaseSession):
         tab["e_EW"].format = "6.2f"
         tab["logeps"].format = "6.3f"
         #tab["e_logeps"].format = "s"
-        tab.write(filepath, format="ascii.fixed_width_two_line")
+        tab.write(filepath, format="ascii.fixed_width_two_line", overwrite=True)
         return True
 
     def make_summary_plot(self, figure=None):
