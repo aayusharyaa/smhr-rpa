@@ -189,10 +189,13 @@ def fit_line(x, y, yerr=None):
         return np.nan, np.nan, np.nan, np.nan, np.nan, 0
     
     # E. Holmbeck added
-    if np.all(yerr) is None or np.all(np.isnan(yerr)): yerr=None
+    if yerr is not None:
+        yerr = np.asarray(yerr, dtype=float)[finite]
+        # Fall back to unweighted fit if any yerr is non-finite or <= 0
+        if not np.all(np.isfinite(yerr)) or np.any(yerr <= 0):
+            yerr = None
     if yerr is not None:
         # E. Holmbeck tried it by hand, but failed.
-        yerr = np.array(yerr[finite], dtype=float)
         xbar = np.mean(x)
         n = float(len(x))
         
